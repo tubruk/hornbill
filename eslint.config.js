@@ -14,6 +14,8 @@ export default tseslint.config(
       '**/tmp/**',
 
       'data/**',
+      // Locally installed agent skills (third-party, not project source)
+      '.agents/skills/**',
     ],
   },
   // Base JS/TS configuration

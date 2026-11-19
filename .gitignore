@@ -44,6 +44,7 @@ tmp/
 
 # Agent files
 /.antigravitycli/
+/.agents/skills/
 
 # Coverage reports
 coverage/
