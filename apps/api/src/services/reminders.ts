@@ -1,5 +1,6 @@
 import { getDb } from "../trailbase";
 import { logger } from "./logger";
+import { fetchOutboundTarget } from "../utils/outbound-url";
 import type { Account } from "@hornbill/core";
 
 export async function processPaymentReminders(): Promise<void> {
@@ -188,13 +189,16 @@ export async function sendAggregatedNotification(
         };
       });
 
-      const response = await fetch(config.webhookUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          content: `🔔 **Hornbill Payment Reminders**: Unpaid bill summary for account **${accountName}**`,
-          embeds: embeds.slice(0, 10), // Limit to Discord embed limit
-        }),
+      const response = await fetchOutboundTarget(config.webhookUrl, {
+        policy: "public",
+        init: {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            content: `🔔 **Hornbill Payment Reminders**: Unpaid bill summary for account **${accountName}**`,
+            embeds: embeds.slice(0, 10), // Limit to Discord embed limit
+          }),
+        },
       });
 
       if (!response.ok) {
@@ -241,10 +245,13 @@ export async function sendAggregatedNotification(
         });
       }
 
-      const response = await fetch(config.webhookUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ blocks }),
+      const response = await fetchOutboundTarget(config.webhookUrl, {
+        policy: "public",
+        init: {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ blocks }),
+        },
       });
 
       if (!response.ok) {
@@ -267,14 +274,17 @@ export async function sendAggregatedNotification(
       }
 
       const url = `https://api.telegram.org/bot${config.botToken}/sendMessage`;
-      const response = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: config.chatId,
-          text: text,
-          parse_mode: "Markdown",
-        }),
+      const response = await fetchOutboundTarget(url, {
+        policy: "public",
+        init: {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            chat_id: config.chatId,
+            text: text,
+            parse_mode: "Markdown",
+          }),
+        },
       });
 
       if (!response.ok) {
@@ -305,23 +315,26 @@ export async function sendAggregatedNotification(
       //     }
       //   ]
       // }
-      const response = await fetch(config.webhookUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          event: "payment.reminders",
-          account: accountName,
-          timestamp: Math.floor(Date.now() / 1000),
-          payments: sortedPayments.map((p) => ({
-            id: p.id,
-            bill_name: p.bill_name,
-            amount_cents: p.amount_cents,
-            currency: p.currency,
-            due_date: p.due_date,
-            relative_due: getRelativeDateStr(p.due_date),
-            is_overdue: isOverdue(p.due_date),
-          })),
-        }),
+      const response = await fetchOutboundTarget(config.webhookUrl, {
+        policy: "public",
+        init: {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            event: "payment.reminders",
+            account: accountName,
+            timestamp: Math.floor(Date.now() / 1000),
+            payments: sortedPayments.map((p) => ({
+              id: p.id,
+              bill_name: p.bill_name,
+              amount_cents: p.amount_cents,
+              currency: p.currency,
+              due_date: p.due_date,
+              relative_due: getRelativeDateStr(p.due_date),
+              is_overdue: isOverdue(p.due_date),
+            })),
+          }),
+        },
       });
 
       if (!response.ok) {
@@ -343,17 +356,20 @@ export async function sendAggregatedNotification(
       }
 
       const url = config.gotifyUrl.endsWith("/message") ? config.gotifyUrl : `${config.gotifyUrl}/message`;
-      const response = await fetch(url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Gotify-Key": config.gotifyToken,
+      const response = await fetchOutboundTarget(url, {
+        policy: "allow-private",
+        init: {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Gotify-Key": config.gotifyToken,
+          },
+          body: JSON.stringify({
+            title: "Hornbill Payment Reminders",
+            message: message.trim(),
+            priority: 5,
+          }),
         },
-        body: JSON.stringify({
-          title: "Hornbill Payment Reminders",
-          message: message.trim(),
-          priority: 5,
-        }),
       });
 
       if (!response.ok) {
@@ -382,10 +398,13 @@ export async function sendAggregatedNotification(
         headers["Authorization"] = `Bearer ${config.ntfyToken}`;
       }
 
-      const response = await fetch(config.ntfyUrl, {
-        method: "POST",
-        headers,
-        body: message.trim(),
+      const response = await fetchOutboundTarget(config.ntfyUrl, {
+        policy: "allow-private",
+        init: {
+          method: "POST",
+          headers,
+          body: message.trim(),
+        },
       });
 
       if (!response.ok) {

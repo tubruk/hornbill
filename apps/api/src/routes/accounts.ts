@@ -665,7 +665,11 @@ app.openapi(testNotificationRoute, async (c) => {
     return c.json({ success: true, message: "Test notification dispatched successfully." }, 200);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to send test notification";
-    const status: ContentfulStatusCode = message.includes("Unauthorized") || message.includes("Authorization") ? 401 : 500;
+    const status: ContentfulStatusCode = message.includes("Refusing to send notification")
+      ? 400
+      : message.includes("Unauthorized") || message.includes("Authorization")
+        ? 401
+        : 500;
     return c.json({ error: message }, status);
   }
 });

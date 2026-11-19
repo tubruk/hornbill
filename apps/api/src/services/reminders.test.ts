@@ -2,6 +2,7 @@ import { expect, test, describe, spyOn, beforeEach, afterAll } from "bun:test";
 import { db } from "../trailbase";
 import { processPaymentReminders } from "./reminders";
 import { logger } from "./logger";
+import { resetHostAddressResolver, setHostAddressResolver } from "../utils/outbound-url";
 import type { Account, Bill, Payment } from "@hornbill/core";
 
 describe("Payment Reminders Service", () => {
@@ -19,6 +20,8 @@ describe("Payment Reminders Service", () => {
     updateAccountSpy.mockReset().mockImplementation((id, acc) => Promise.resolve({ id, ...acc } as any));
     fetchSpy.mockReset().mockImplementation((() => Promise.resolve(new Response(JSON.stringify({ ok: true })))) as any);
     loggerInfoSpy.mockReset();
+    // Notification targets are resolved before the request is sent.
+    setHostAddressResolver(async () => Promise.resolve(["93.184.216.34"]));
   });
 
   afterAll(() => {
@@ -28,6 +31,7 @@ describe("Payment Reminders Service", () => {
     updateAccountSpy.mockRestore();
     fetchSpy.mockRestore();
     loggerInfoSpy.mockRestore();
+    resetHostAddressResolver();
   });
 
   const mockAccount = (overrides: Partial<Account> = {}): Account => ({
