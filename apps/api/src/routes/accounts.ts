@@ -441,6 +441,16 @@ app.openapi(importAccountRoute, async (c) => {
           409
         );
       }
+
+      // Ownership guard: imported bills must land in the imported account only,
+      // and imported payments must reference bills that are part of this import.
+      const importedBillIds = new Set(bills.map((b) => b.id));
+      const orphanedPayment = payments.find((p) => !importedBillIds.has(p.bill_id));
+      if (orphanedPayment) {
+        return c.json({ error: `Orphaned payment: refers to unknown bill ${orphanedPayment.bill_id}` }, 400);
+      }
+
+      targetBills = bills.map((b) => ({ ...b, account_id: targetAccountId }));
     } else {
       // Regenerate IDs and rewrite hierarchy
       targetAccountId = crypto.randomUUID();

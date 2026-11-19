@@ -598,6 +598,99 @@ describe("API Routes", () => {
       expect(json.error).toContain("Orphaned payment");
     });
 
+    test("POST /import - forces imported bills into the imported account", async () => {
+      const payload = {
+        version: 1,
+        exported_at: 123456,
+        account: { ...mockAccounts[0], id: "new-acc-99" },
+        bills: [
+          {
+            id: "new-bill-id",
+            account_id: "victim-acc-1",
+            name: "Injected Bill",
+            currency: "USD",
+            amount_cents: 100000,
+            recurrence: { type: "monthly", monthly: { day: 1 } },
+            start_date: "2026-01-01",
+            active: true,
+          },
+        ],
+        payments: [],
+      };
+
+      spyOn(mockClient, "listAccounts").mockResolvedValue([mockAccounts[0]]);
+      spyOn(mockClient, "listBills").mockResolvedValue([
+        { id: "victim-bill-id", account_id: "victim-acc-1" } as Bill,
+      ]);
+      spyOn(mockClient, "listPayments").mockResolvedValue([]);
+
+      const createdBills: Bill[] = [];
+      spyOn(mockClient, "createAccount").mockImplementation(async (acc) => acc as any);
+      spyOn(mockClient, "associateUserToAccount").mockResolvedValue({} as any);
+      spyOn(mockClient, "createBill").mockImplementation(async (bill) => {
+        createdBills.push(bill as Bill);
+        return bill as Bill;
+      });
+
+      const res = await accountsApp.request("/import", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+
+      expect(res.status).toBe(201);
+      expect(createdBills.length).toBe(1);
+      expect(createdBills[0].account_id).toBe("new-acc-99");
+      expect(createdBills.some((b) => b.account_id === "victim-acc-1")).toBe(false);
+    });
+
+    test("POST /import - rejects payments referencing a bill outside the import with 400", async () => {
+      const payload = {
+        version: 1,
+        exported_at: 123456,
+        account: { ...mockAccounts[0], id: "new-acc-99" },
+        bills: [],
+        payments: [
+          {
+            id: "new-pay-id",
+            bill_id: "victim-bill-id",
+            due_date: "2026-06-01",
+            amount_cents: 100000,
+          },
+        ],
+      };
+
+      spyOn(mockClient, "listAccounts").mockResolvedValue([mockAccounts[0]]);
+      spyOn(mockClient, "listBills").mockResolvedValue([
+        { id: "victim-bill-id", account_id: "victim-acc-1" } as Bill,
+      ]);
+      spyOn(mockClient, "listPayments").mockResolvedValue([]);
+
+      const createAccountSpy = spyOn(mockClient, "createAccount").mockResolvedValue(payload.account as any);
+      const createBillSpy = spyOn(mockClient, "createBill").mockResolvedValue({} as any);
+      const createPaymentSpy = spyOn(mockClient, "createPayment").mockResolvedValue({} as any);
+
+      const res = await accountsApp.request("/import", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+
+      expect(res.status).toBe(400);
+      const json = await res.json();
+      expect(json.error).toContain("Orphaned payment");
+      expect(json.error).toContain("victim-bill-id");
+      expect(createAccountSpy).not.toHaveBeenCalled();
+      expect(createBillSpy).not.toHaveBeenCalled();
+      expect(createPaymentSpy).not.toHaveBeenCalled();
+    });
+
     test("POST /import - performs cleanup when createBill throws error during transaction", async () => {
       const payload = {
         version: 1,
