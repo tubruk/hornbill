@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, afterAll, mock } from "bun:test";
-import { existsSync, unlinkSync, mkdirSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, unlinkSync, mkdirSync, writeFileSync, mkdtempSync, rmSync, statSync, chmodSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -95,6 +95,50 @@ describe("CLI Config", () => {
     resolved = resolveConfig({ url: "http://from-cli:3000", key: "key-from-cli" });
     expect(resolved.url).toBe("http://from-cli:3000");
     expect(resolved.key).toBe("key-from-cli");
+  });
+});
+
+describe("CLI Config Permissions", () => {
+  const originalXdgConfigHome = process.env.XDG_CONFIG_HOME;
+  let permissionsTempDir = "";
+
+  beforeEach(() => {
+    // Dedicated config home so the real user config is never touched
+    permissionsTempDir = mkdtempSync(join(tmpdir(), "hornbill-perms-test-"));
+    process.env.XDG_CONFIG_HOME = permissionsTempDir;
+  });
+
+  afterEach(() => {
+    process.env.XDG_CONFIG_HOME = originalXdgConfigHome;
+    if (permissionsTempDir) {
+      rmSync(permissionsTempDir, { recursive: true, force: true });
+      permissionsTempDir = "";
+    }
+  });
+
+  it.skipIf(process.platform === "win32")("should create the config dir and file with owner-only permissions", () => {
+    saveConfig({ url: "http://perm-server:1234", key: "hb_pat_perm" });
+
+    expect(statSync(getConfigDir()).mode & 0o777).toBe(0o700);
+    expect(statSync(getConfigPath()).mode & 0o777).toBe(0o600);
+  });
+
+  it.skipIf(process.platform === "win32")("should tighten permissions of an existing world-readable config", () => {
+    const configDir = getConfigDir();
+    mkdirSync(configDir, { recursive: true });
+    chmodSync(configDir, 0o755);
+    writeFileSync(getConfigPath(), JSON.stringify({ key: "hb_pat_perm" }), {
+      encoding: "utf-8",
+      mode: 0o644,
+    });
+    chmodSync(getConfigPath(), 0o644);
+
+    expect(statSync(getConfigPath()).mode & 0o777).toBe(0o644);
+
+    saveConfig({ url: "http://perm-server:1234", key: "hb_pat_perm" });
+
+    expect(statSync(getConfigPath()).mode & 0o777).toBe(0o600);
+    expect(statSync(configDir).mode & 0o777).toBe(0o700);
   });
 });
 

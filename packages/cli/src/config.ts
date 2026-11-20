@@ -1,10 +1,24 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
 
 export interface CLIConfig {
   url?: string;
   key?: string;
+}
+
+// The config file holds a personal access token, so it must stay owner-only.
+const CONFIG_DIR_MODE = 0o700;
+const CONFIG_FILE_MODE = 0o600;
+
+// Best effort: some platforms or filesystems do not support POSIX modes, and a
+// failed permission call must not break saving the config.
+function restrictPermissions(targetPath: string, mode: number): void {
+  try {
+    chmodSync(targetPath, mode);
+  } catch {
+    // Intentionally ignored.
+  }
 }
 
 export function getConfigDir(): string {
@@ -33,10 +47,17 @@ export function loadConfig(): CLIConfig {
 export function saveConfig(config: CLIConfig): void {
   const configDir = getConfigDir();
   if (!existsSync(configDir)) {
-    mkdirSync(configDir, { recursive: true });
+    mkdirSync(configDir, { recursive: true, mode: CONFIG_DIR_MODE });
   }
+  // mkdir/write modes only apply on creation, so tighten pre-existing entries too.
+  restrictPermissions(configDir, CONFIG_DIR_MODE);
+
   const configPath = getConfigPath();
-  writeFileSync(configPath, JSON.stringify(config, null, 2), "utf-8");
+  writeFileSync(configPath, JSON.stringify(config, null, 2), {
+    encoding: "utf-8",
+    mode: CONFIG_FILE_MODE,
+  });
+  restrictPermissions(configPath, CONFIG_FILE_MODE);
 }
 
 export interface ResolvedConfig {
