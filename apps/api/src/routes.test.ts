@@ -9,6 +9,11 @@ import paymentsApp from "./routes/payments";
 import jobsApp from "./routes/jobs";
 import type { Account, Bill, Payment } from "@hornbill/core";
 
+// Real implementations captured before the spies below replace them, so the
+// regression tests can exercise the actual account scoping of the sync.
+const realSyncAllPayments = services.syncAllPayments;
+const realGenerateNextPaymentForBill = services.generateNextPaymentForBill;
+
 describe("API Routes", () => {
   let getDbSpy: any;
   let verifyTokenSpy: any;
@@ -1648,14 +1653,77 @@ describe("API Routes", () => {
   });
 
   describe("jobs routes", () => {
-    test("POST /sync - runs global sync", async () => {
+    const scopedBill: Bill = {
+      id: "bill-scoped",
+      account_id: "acc-scoped",
+      name: "Scoped Bill",
+      currency: "USD",
+      amount_cents: 100000,
+      recurrence: { type: "monthly", monthly: { day: 1 } },
+      start_date: "2026-01-01",
+      active: true,
+      created_at: 0,
+      updated_at: 0,
+    };
+
+    const foreignBill: Bill = {
+      ...scopedBill,
+      id: "bill-foreign",
+      account_id: "acc-foreign",
+      name: "Foreign Bill",
+    };
+
+    // Runs the real sync implementation instead of the shared mock.
+    const useRealSync = () => {
+      syncAllPaymentsSpy.mockImplementation(
+        (accountId?: string, client?: trailbase.TrailbaseClient, accountIds?: ReadonlySet<string>) =>
+          realSyncAllPayments(accountId, client, accountIds)
+      );
+      generateNextPaymentForBillSpy.mockImplementation(
+        async (billId: string) => realGenerateNextPaymentForBill(billId, trailbase.db)
+      );
+    };
+
+    test("POST /sync - only syncs bills of the accounts the caller can access", async () => {
+      spyOn(mockClient, "listAccountUsers").mockResolvedValue([
+        { id: "au-1", account_id: "acc-scoped", user_id: "user-123" },
+        { id: "au-2", account_id: "acc-foreign", user_id: "user-456" },
+      ]);
+      spyOn(mockClient, "listBills").mockResolvedValue([scopedBill, foreignBill]);
+      spyOn(mockClient, "getBill").mockImplementation(async (id: string) =>
+        id === scopedBill.id ? scopedBill : foreignBill
+      );
+      spyOn(mockClient, "listPayments").mockResolvedValue([]);
+      const createPaymentSpy = spyOn(mockClient, "createPayment").mockImplementation(async (pay: any) => pay);
+      useRealSync();
+
       const res = await jobsApp.request("/sync", {
         method: "POST",
+        headers: { Authorization: "Bearer token" },
       });
+
       expect(res.status).toBe(200);
       const json = await res.json();
-      expect(json.success).toBe(true);
-      expect(syncAllPaymentsSpy).toHaveBeenCalled();
+      expect(json).toEqual({ success: true, processed: 1, generated: 1 });
+      const createdBillIds = createPaymentSpy.mock.calls.map((call: any[]) => call[0].bill_id);
+      expect(createdBillIds).toEqual([scopedBill.id]);
+    });
+
+    test("POST /sync - is a no-op when the caller has no accounts", async () => {
+      spyOn(mockClient, "listAccountUsers").mockResolvedValue([]);
+      spyOn(mockClient, "listBills").mockResolvedValue([scopedBill, foreignBill]);
+      const createPaymentSpy = spyOn(mockClient, "createPayment").mockImplementation(async (pay: any) => pay);
+      useRealSync();
+
+      const res = await jobsApp.request("/sync", {
+        method: "POST",
+        headers: { Authorization: "Bearer token" },
+      });
+
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json).toEqual({ success: true, processed: 0, generated: 0 });
+      expect(createPaymentSpy).not.toHaveBeenCalled();
     });
 
     test("POST /sync - returns 500 on db error", async () => {

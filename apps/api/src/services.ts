@@ -98,11 +98,26 @@ export async function settlePayment(
 /**
  * Scanning daemon to check all active bills. If a bill is missing an unpaid payment,
  * it generates the next payment in the cycle.
+ *
+ * Scoping:
+ * - `accountId` limits the scan to a single account.
+ * - `accountIds` limits the scan to the given accounts, so a caller can never trigger
+ *   payment generation outside of the accounts they have access to.
+ * - Without either, the scan covers every account (background scheduler).
  */
-export async function syncAllPayments(accountId?: string, client: TrailbaseClient = db): Promise<{ processed: number; generated: number }> {
-  // Retrieve all bills, then optionally filter by accountId
+export async function syncAllPayments(
+  accountId?: string,
+  client: TrailbaseClient = db,
+  accountIds?: ReadonlySet<string>
+): Promise<{ processed: number; generated: number }> {
+  // Retrieve all bills, then narrow them down to the requested scope
   const allBills = await client.listBills();
-  const filteredBills = accountId ? allBills.filter((b) => b.account_id === accountId) : allBills;
+  let filteredBills = allBills;
+  if (accountId) {
+    filteredBills = allBills.filter((b) => b.account_id === accountId);
+  } else if (accountIds) {
+    filteredBills = allBills.filter((b) => accountIds.has(b.account_id));
+  }
   const activeBills = filteredBills.filter((b) => b.active);
 
   let processed = 0;

@@ -1,5 +1,6 @@
 import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
-import { getDb, verifyAccountAccess, type UserPayload } from "../trailbase";
+import type { Context } from "hono";
+import { getDb, verifyAccountAccess, verifyToken, type UserPayload } from "../trailbase";
 import { syncAllPayments } from "../services";
 import { coreErrors, authErrors, validationErrors, lookupErrors, defaultValidationHook } from "../utils/openapi-errors";
 
@@ -14,12 +15,56 @@ const app = new OpenAPIHono<{ Variables: { user: UserPayload; myAccountIds: Set<
   defaultHook: defaultValidationHook,
 });
 
+/**
+ * Resolves the caller identity. The global auth middleware already puts the verified
+ * user on the context, so the Authorization header is only inspected when the route
+ * is reached without that middleware (standalone usage).
+ */
+async function resolveUser(c: Context): Promise<UserPayload | null> {
+  const user = c.get("user") as UserPayload | undefined;
+  if (user) {
+    return user;
+  }
+  const authHeader = c.req.header("Authorization");
+  if (!authHeader || authHeader.startsWith("ApiKey ")) {
+    return null;
+  }
+  try {
+    return await verifyToken(authHeader);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves the account ids the caller has access to, mirroring the list routes.
+ * The result is cached on the context so repeated checks stay cheap.
+ */
+async function resolveAccountIds(c: Context, user: UserPayload | null): Promise<Set<string>> {
+  const cached = c.get("myAccountIds") as Set<string> | undefined;
+  if (cached) {
+    return cached;
+  }
+
+  const accountIds = new Set<string>();
+  if (user) {
+    const accountUsers = await getDb(c).listAccountUsers();
+    for (const accountUser of accountUsers) {
+      if (accountUser.user_id === user.sub) {
+        accountIds.add(accountUser.account_id);
+      }
+    }
+  }
+  c.set("myAccountIds", accountIds);
+  return accountIds;
+}
+
 // POST /api/v1/jobs/sync - Trigger sync across all accounts
 const globalSyncRoute = createRoute({
   method: "post",
   path: "/sync",
   summary: "Global Payments Sync",
-  description: "Triggers a payment synchronization job for all accounts and bills",
+  description: "Triggers a payment synchronization job for all bills in the accounts the caller can access",
   responses: {
     200: {
       content: {
@@ -36,7 +81,10 @@ const globalSyncRoute = createRoute({
 
 app.openapi(globalSyncRoute, async (c) => {
   try {
-    const stats = await syncAllPayments();
+    const user = await resolveUser(c);
+    const accountIds = await resolveAccountIds(c, user);
+    // No single account: sync only the accounts the caller is allowed to access.
+    const stats = await syncAllPayments(undefined, getDb(c), accountIds);
     return c.json({ success: true, ...stats }, 200);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Sync failed";

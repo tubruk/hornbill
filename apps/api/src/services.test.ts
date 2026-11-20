@@ -453,6 +453,55 @@ describe("Services Logic", () => {
       expect(consoleErrorSpy).toHaveBeenCalled();
       consoleErrorSpy.mockRestore();
     });
+
+    test("only syncs bills of the accounts in the given account scope", async () => {
+      const scopedBill = mockBill({ id: "scoped-bill", account_id: "acc-scoped" });
+      const foreignBill = mockBill({ id: "foreign-bill", account_id: "acc-foreign" });
+      listBillsSpy.mockResolvedValue([scopedBill, foreignBill]);
+
+      getBillSpy.mockImplementation(async (id: string) => {
+        return id === scopedBill.id ? scopedBill : foreignBill;
+      });
+      listPaymentsSpy.mockResolvedValue([]);
+      createPaymentSpy.mockResolvedValue({} as any);
+
+      const stats = await syncAllPayments(undefined, db, new Set(["acc-scoped"]));
+
+      expect(stats.processed).toBe(1);
+      expect(stats.generated).toBe(1);
+      expect(createPaymentSpy).toHaveBeenCalledTimes(1);
+      const createdBillId = createPaymentSpy.mock.calls[0][0].bill_id;
+      expect(createdBillId).toBe("scoped-bill");
+    });
+
+    test("is a no-op when the account scope is empty", async () => {
+      listBillsSpy.mockResolvedValue([mockBill({ id: "bill-1", account_id: "acc-1" })]);
+
+      const stats = await syncAllPayments(undefined, db, new Set());
+
+      expect(stats).toEqual({ processed: 0, generated: 0 });
+      expect(createPaymentSpy).not.toHaveBeenCalled();
+    });
+
+    test("syncs only the given account when an account id is provided", async () => {
+      const scopedBill = mockBill({ id: "scoped-bill", account_id: "acc-scoped" });
+      const foreignBill = mockBill({ id: "foreign-bill", account_id: "acc-foreign" });
+      listBillsSpy.mockResolvedValue([scopedBill, foreignBill]);
+
+      getBillSpy.mockImplementation(async (id: string) => {
+        return id === scopedBill.id ? scopedBill : foreignBill;
+      });
+      listPaymentsSpy.mockResolvedValue([]);
+      createPaymentSpy.mockResolvedValue({} as any);
+
+      const stats = await syncAllPayments("acc-scoped", db);
+
+      expect(stats.processed).toBe(1);
+      expect(stats.generated).toBe(1);
+      expect(createPaymentSpy).toHaveBeenCalledTimes(1);
+      const createdBillId = createPaymentSpy.mock.calls[0][0].bill_id;
+      expect(createdBillId).toBe("scoped-bill");
+    });
   });
 
   describe("handleBillUpdateSideEffects", () => {
