@@ -3,6 +3,16 @@ import { verify } from "hono/jwt";
 import { readFileSync, existsSync } from "fs";
 import type { Context } from "hono";
 import { CONFIG } from "./config";
+import {
+  listAccountUsers as listAccountUsersDirect,
+  associateUserToAccount as associateUserToAccountDirect,
+  listApiKeys as listApiKeysDirect,
+  findApiKey as findApiKeyDirect,
+  findApiKeyByHash as findApiKeyByHashDirect,
+  insertApiKey as insertApiKeyDirect,
+  updateApiKeyLastUsed as updateApiKeyLastUsedDirect,
+  deleteApiKey as deleteApiKeyDirect,
+} from "./direct-db";
 
 
 const TRAILBASE_URL = CONFIG.TRAILBASE_URL;
@@ -118,21 +128,6 @@ interface DbPayment {
   paid_at: number | null;
   created_at: number;
   updated_at: number;
-}
-
-interface DbAccountUser {
-  id: string;
-  account_id: string | { id: string };
-  user_id: string | { id: string };
-}
-
-interface DbApiKey {
-  id: string;
-  user_id: string | { id: string };
-  name: string;
-  token_hash: string;
-  created_at: number;
-  last_used_at: number | null;
 }
 
 export class TrailbaseClient {
@@ -537,57 +532,40 @@ export class TrailbaseClient {
     });
   }
 
+  // `account_users` and `api_keys` are not exposed through the Trailbase record
+  // API: a world-writable record API lets anonymous callers grant themselves
+  // access to any account or mint an API key for any user. They are read and
+  // written directly from the SQLite database file instead.
+
   async listAccountUsers(): Promise<{ id: string; account_id: string; user_id: string }[]> {
-    const res = await this.request<TrailbaseListResponse<DbAccountUser>>("/api/records/v1/account_users?limit=1000");
-    return res.records.map(r => ({
-      id: r.id,
-      account_id: typeof r.account_id === "object" && r.account_id !== null ? r.account_id.id : r.account_id,
-      user_id: typeof r.user_id === "object" && r.user_id !== null ? r.user_id.id : r.user_id,
-    }));
+    return listAccountUsersDirect();
   }
 
   async associateUserToAccount(accountId: string, userId: string): Promise<unknown> {
-    return this.request<unknown>("/api/records/v1/account_users", {
-      method: "POST",
-      body: JSON.stringify({
-        account_id: accountId,
-        user_id: userId,
-      }),
-    });
+    return associateUserToAccountDirect(accountId, userId);
   }
 
   // --- API Keys CRUD ---
 
-  private mapDbApiKey(key: DbApiKey): ApiKey {
-    return {
-      ...key,
-      user_id: typeof key.user_id === "object" && key.user_id !== null ? key.user_id.id : key.user_id,
-      last_used_at: key.last_used_at ?? null,
-    } as ApiKey;
-  }
-
   async listApiKeys(userId?: string): Promise<ApiKey[]> {
-    const res = await this.request<TrailbaseListResponse<DbApiKey>>("/api/records/v1/api_keys?limit=1000");
-    const keys = res.records.map(k => this.mapDbApiKey(k));
+    const keys = listApiKeysDirect();
     if (!userId) return keys;
     return keys.filter(k => k.user_id === userId);
   }
 
   async getApiKey(id: string): Promise<ApiKey> {
-    const key = await this.request<DbApiKey>(`/api/records/v1/api_keys/${encodeURIComponent(id)}`);
-    return this.mapDbApiKey(key);
+    const key = findApiKeyDirect(id);
+    if (!key) {
+      throw new Error(`Trailbase API error: [404] Not Found. Response: api key ${id}`);
+    }
+    return key;
   }
 
   async createApiKey(key: Omit<ApiKey, "created_at" | "last_used_at">): Promise<ApiKey> {
     const now = Math.floor(Date.now() / 1000);
-    const payload = {
+    insertApiKeyDirect({
       ...key,
       created_at: now,
-      last_used_at: null,
-    };
-    await this.request<unknown>("/api/records/v1/api_keys", {
-      method: "POST",
-      body: JSON.stringify(payload),
     });
     return {
       ...key,
@@ -597,24 +575,15 @@ export class TrailbaseClient {
   }
 
   async updateApiKeyLastUsed(id: string): Promise<void> {
-    const now = Math.floor(Date.now() / 1000);
-    await this.request<unknown>(`/api/records/v1/api_keys/${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      body: JSON.stringify({
-        last_used_at: now,
-      }),
-    });
+    updateApiKeyLastUsedDirect(id, Math.floor(Date.now() / 1000));
   }
 
   async deleteApiKey(id: string): Promise<void> {
-    await this.request<void>(`/api/records/v1/api_keys/${encodeURIComponent(id)}`, {
-      method: "DELETE",
-    });
+    deleteApiKeyDirect(id);
   }
 
   async verifyApiKeyHash(hash: string): Promise<UserPayload | null> {
-    const res = await this.request<TrailbaseListResponse<DbApiKey>>("/api/records/v1/api_keys?limit=1000");
-    const key = res.records.find(k => k.token_hash === hash);
+    const key = findApiKeyByHashDirect(hash);
     if (!key) return null;
 
     const keyId = key.id;
@@ -622,8 +591,7 @@ export class TrailbaseClient {
       console.error(`Failed to update last_used_at for api_key ${keyId}:`, err);
     });
 
-    const userId = typeof key.user_id === "object" && key.user_id !== null ? key.user_id.id : key.user_id;
-    return { sub: userId };
+    return { sub: key.user_id };
   }
 }
 

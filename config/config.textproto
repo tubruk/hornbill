@@ -25,14 +25,6 @@ record_apis: [{
   acl_world: [READ, CREATE, UPDATE, DELETE]
   expand: ["bill_id"]
 }, {
-  name: "account_users"
-  table_name: "account_users"
-  acl_world: [READ, CREATE, UPDATE, DELETE]
-}, {
-  name: "api_keys"
-  table_name: "api_keys"
-  acl_world: [READ, CREATE, UPDATE, DELETE]
-}, {
   name: "account_holidays"
   table_name: "account_holidays"
   acl_world: [READ, CREATE, UPDATE, DELETE]
