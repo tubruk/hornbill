@@ -12,19 +12,19 @@
 
 ## 🧐 What is Hornbill?
 
-[Hornbill](https://en.wikipedia.org/wiki/Hornbill) (known as **Rangkong** or **Enggang** in [Indonesia](https://id.wikipedia.org/wiki/Rangkong)) is a **self‑hosted personal bill tracker** you can run on a single Docker container. It helps you keep track of recurring bills, upcoming due dates, and payment history.
+[Hornbill](https://en.wikipedia.org/wiki/Hornbill) (known as **Rangkong** or **Enggang** in [Indonesia](https://id.wikipedia.org/wiki/Rangkong)) is a **self‑hosted personal bill tracker** built to run in a single Docker container. Unlike standard bill trackers that treat every month identically, Hornbill helps you track recurring bills aligned with your actual **payday salary cycles**, upcoming due dates, and payment history.
 
 ## 💡 Key Features
 
-- **🗓️ Calendar View & Feed** – Track and visualize upcoming due dates in a clean, interactive monthly calendar, or subscribe via an iCal/ICS feed.
-- **📅 Flexible Recurrence** – Configure monthly, yearly, or custom intervals.
+- **💰 Payday Salary Cycle Alignment** – Track and plan recurring bills around your real income schedule rather than arbitrary calendar months, complete with automatic weekend and holiday adjustments.
+- **🤖 AI Agent, CLI & API Integrations** – Built for automation with an official CLI, native AI agent skills (`hornbill skill install`), and interactive API documentation.
+- **🗓️ Calendar View & Feed** – Visualize upcoming due dates alongside payday boundaries on an interactive monthly calendar, or subscribe via an iCal/ICS feed.
+- **📅 Dynamic Recurrence Anchoring** – Flexible recurrence rules (monthly, yearly, custom intervals) with options to calculate next due dates from either the due date or actual payment date.
+- **📋 Bill Details & Payment History** – Dedicated bill view with payment history, statistics, and payment tracking.
 - **📱 Responsive PWA** – Installable web app optimized for both mobile and desktop screens.
-- **💱 Multi-currency** – Supports tracking bills in multiple currencies.
-- **🔔 Reminder Notifications** – Get daily alerts for upcoming due dates via messaging platforms, push notification services, or custom webhooks.
+- **🐋 Lightweight Single-Container Self-Hosting** – Powered by an embedded SQLite database, keeping your financial tracking private with zero external database setup.
 
-Hornbill is designed for simple, privacy-focused self-hosting using a Docker-based setup and a clean, minimalist web UI. Your data always stays with you, stored locally in a SQLite database powered by [Trailbase](https://trailbase.io/).
-
-As a fully free and open-source project (AGPL-v3), it is built to be highly extensible and portable. Hornbill provides a comprehensive REST API, an official CLI, and native AI agent skills to seamlessly support programmatic JSON-based backup and restore, custom third-party integrations, and autonomous agentic workflows.
+Hornbill is fully free and open-source (AGPL-v3), supporting multi-currency tracking, daily reminder notifications, and CLI-based JSON account import/export.
 
 
 
@@ -66,7 +66,7 @@ docker compose up -d
 ## 💻 CLI & Agent Integration
 
 ### 1. CLI Installation
-Install the Hornbill CLI client ([packages/cli](file:///Users/akhyar.amarullah/Projects/github.com/chickenzord/hornbill/packages/cli)) using Homebrew:
+Install the Hornbill CLI client ([packages/cli](packages/cli)) using Homebrew:
 ```bash
 brew install tubruk/tap/hornbill-cli
 ```
@@ -85,7 +85,7 @@ hornbill status
 ```
 
 ### 2. Agent Skill Installation
-To add the Hornbill capability to your AI coding agents, install the [hornbill skill](file:///Users/akhyar.amarullah/Projects/github.com/chickenzord/hornbill/skills/hornbill/SKILL.md) using the CLI:
+To add the Hornbill capability to your AI coding agents, install the [hornbill skill](skills/hornbill/SKILL.md) using the CLI:
 ```bash
 hornbill skill install
 ```
