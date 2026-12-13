@@ -18,3 +18,26 @@ export const CONFIG = {
   NTFY_URL: process.env.NTFY_URL || "",
   NTFY_TOKEN: process.env.NTFY_TOKEN || "",
 } as const;
+
+/**
+ * The embedded database exposes its record API with a world ACL, so anyone who
+ * can reach the database port can read every table and insert an API key row.
+ * The only protection is the network binding, which is why the database has to
+ * stay on loopback until the migration away from Trailbase lands.
+ */
+export function isLoopbackUrl(url: string): boolean {
+  let hostname: string;
+  try {
+    hostname = new URL(url).hostname;
+  } catch {
+    return false;
+  }
+  const normalized = hostname.replace(/^\[/, "").replace(/\]$/, "").toLowerCase();
+  if (normalized === "localhost" || normalized.endsWith(".localhost")) {
+    return true;
+  }
+  if (normalized === "::1" || normalized === "0:0:0:0:0:0:0:1") {
+    return true;
+  }
+  return /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(normalized);
+}

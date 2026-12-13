@@ -1,5 +1,5 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
-import { CONFIG } from "./config";
+import { CONFIG, isLoopbackUrl } from "./config";
 import { apiReference } from "@scalar/hono-api-reference";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
@@ -299,6 +299,17 @@ app.notFound(async (c) => {
 
   return c.json({ error: "Not Found" }, 404);
 });
+
+// The embedded database is reachable with world-level permissions on its record
+// API. Warn loudly when it is not bound to loopback, because that turns the
+// database port into a full read/write path into every account.
+if (!isLoopbackUrl(CONFIG.TRAILBASE_URL)) {
+  logger.warn(
+    `TRAILBASE_URL (${CONFIG.TRAILBASE_URL}) is not a loopback address. The database record API is world readable and writable, ` +
+      "so every client that can reach that port can read all bills and payments and insert API keys. " +
+      "Keep the database bound to 127.0.0.1 until the migration away from Trailbase is done."
+  );
+}
 
 // Initialize and start background job queue
 registerJobWorkers();
